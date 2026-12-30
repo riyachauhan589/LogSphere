@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="en" data-bs-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="csrf-token" content="{{ csrf_token }}" />
+  <title>{{ page_title }} · {{ app_name }} Cloud Service Operations Portal</title>
+
+  <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='images/logo-mark.svg') }}" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Bootstrap 5.3 -->
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" crossorigin="anonymous" />
+  <!-- NexaCore Enterprise Design System -->
+  <link href="{{ url_for('static', filename='css/style.css') }}" rel="stylesheet" />
+</head>
+<body data-page="{{ active_page }}">
+  <div class="nc-shell">
+    <!-- Mobile Sidebar Backdrop -->
+    <div id="sidebarBackdrop" class="nc-sidebar-backdrop"></div>
+
+    <!-- Sidebar Navigation -->
+    <aside id="ncSidebar" class="nc-sidebar" aria-label="Primary Navigation">
+      <div class="nc-brand">
+        <img src="{{ url_for('static', filename='images/logo-mark.svg') }}" alt="{{ app_name }} logo" class="nc-brand-logo" />
+        <div>
+          <div class="nc-brand-title">{{ app_name }}</div>
+          <div class="nc-brand-subtitle">LogSphere Workload</div>
+        </div>
+      </div>
+
+      <nav class="nc-nav-wrap">
+        <div class="nc-nav-label">Operations</div>
+        <a href="{{ url_for('main.dashboard') }}" class="nc-nav-link {% if active_page == 'dashboard' %}active{% endif %}">
+          <i data-lucide="layout-dashboard"></i>
+          <span>Overview Dashboard</span>
+        </a>
+        <a href="{{ url_for('main.service_health') }}" class="nc-nav-link {% if active_page == 'health' %}active{% endif %}">
+          <i data-lucide="heart-pulse"></i>
+          <span>Service Health</span>
+        </a>
+        <a href="{{ url_for('main.performance') }}" class="nc-nav-link {% if active_page == 'performance' %}active{% endif %}">
+          <i data-lucide="gauge"></i>
+          <span>System Performance</span>
+        </a>
+
+        <div class="nc-nav-label">Observability</div>
+        <a href="{{ url_for('main.activity') }}" class="nc-nav-link {% if active_page == 'activity' %}active{% endif %}">
+          <i data-lucide="activity"></i>
+          <span>API Activity</span>
+        </a>
+        <a href="{{ url_for('main.logs') }}" class="nc-nav-link {% if active_page == 'logs' %}active{% endif %}">
+          <i data-lucide="terminal-square"></i>
+          <span>System Logs</span>
+          <span id="sidebarErrorBadge" class="nc-nav-badge" title="Buffered ERROR/CRITICAL events">0</span>
+        </a>
+
+        <div class="nc-nav-label">Platform</div>
+        <a href="{{ url_for('main.settings') }}" class="nc-nav-link {% if active_page == 'settings' %}active{% endif %}">
+          <i data-lucide="sliders-horizontal"></i>
+          <span>Settings &amp; Diagnostics</span>
+        </a>
+
+        <div class="nc-nav-label">Health Probes</div>
+        <a href="{{ url_for('health.health_check') }}" target="_blank" rel="noopener" class="nc-nav-link">
+          <i data-lucide="external-link"></i>
+          <span class="mono" style="font-size:12px;">GET /health</span>
+        </a>
+        <a href="{{ url_for('health.readiness_check') }}" target="_blank" rel="noopener" class="nc-nav-link">
+          <i data-lucide="external-link"></i>
+          <span class="mono" style="font-size:12px;">GET /ready</span>
+        </a>
+      </nav>
+
+      <div class="nc-sidebar-footer">
+        <div class="nc-env-card">
+          <div class="nc-env-row">
+            <span>Environment</span>
+            <span class="mono text-info text-uppercase" style="font-weight:600;">{{ app_env }}</span>
+          </div>
+          <div class="nc-env-row">
+            <span>Release</span>
+            <span class="mono text-light">v{{ app_version }}</span>
+          </div>
+          <div class="nc-env-row">
+            <span>AWS Region</span>
+            <span class="mono">{{ deployment_region }}</span>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Area -->
+    <div class="nc-main">
+      <!-- Top Navigation Bar -->
+      <header class="nc-topbar">
+        <div class="nc-topbar-left">
+          <button id="mobileMenuBtn" class="nc-menu-btn" type="button" aria-label="Toggle navigation menu">
+            <i data-lucide="menu"></i>
+          </button>
+          <div class="nc-breadcrumb">
+            <span>{{ app_name }}</span>
+            <i data-lucide="chevron-right" style="width:14px;height:14px;opacity:0.5;"></i>
+            <span>Cloud Ops</span>
+            <i data-lucide="chevron-right" style="width:14px;height:14px;opacity:0.5;"></i>
+            <span class="nc-breadcrumb-current">{{ breadcrumb }}</span>
+          </div>
+        </div>
+
+        <div class="nc-topbar-right">
+          <a href="{{ url_for('main.service_health') }}" id="globalHealthPill" class="nc-status-pill checking" title="Live backend /health status">
+            <span class="nc-pulse-dot"></span>
+            <span id="globalHealthText"><span class="nc-status-text-long">Checking </span>/health</span>
+          </a>
+
+          <!-- Notifications Popover -->
+          <div class="position-relative">
+            <button id="notifToggleBtn" class="nc-icon-btn" type="button" aria-label="View recent system alerts">
+              <i data-lucide="bell"></i>
+              <span id="notifDot" class="nc-notif-dot"></span>
+            </button>
+            <div id="notifPanel" class="nc-dropdown-panel" role="menu">
+              <div class="nc-card-header" style="padding:12px 16px;">
+                <span class="fw-semibold" style="font-size:13px;">Recent Alerts &amp; Events</span>
+                <a href="{{ url_for('main.logs') }}" style="font-size:12px;">View all</a>
+              </div>
+              <div id="notifList" style="max-height:300px;overflow-y:auto;">
+                <div class="nc-empty" style="padding:26px 16px;">
+                  <div class="small">Loading recent events...</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- User Profile Popover -->
+          <div class="position-relative">
+            <button id="profileToggleBtn" class="nc-profile-btn" type="button" aria-label="Workspace profile menu">
+              <span class="nc-avatar">SO</span>
+              <span class="nc-profile-meta text-start">
+                <span class="nc-profile-name d-block">SRE Operations</span>
+                <span class="nc-profile-role d-block">LogSphere Monitor</span>
+              </span>
+            </button>
+            <div id="profilePanel" class="nc-dropdown-panel profile" role="menu">
+              <div class="p-3 border-bottom" style="border-color:var(--nc-border) !important;">
+                <div class="fw-semibold" style="font-size:13px;">Cloud Ops Console</div>
+                <div class="text-secondary" style="font-size:11.5px;">Unauthenticated local operator view</div>
+              </div>
+              <div class="p-2 d-grid gap-1">
+                <a href="{{ url_for('main.settings') }}" class="nc-nav-link" style="margin:0;padding:8px 10px;">
+                  <i data-lucide="sliders-horizontal"></i><span>Settings &amp; Diagnostics</span>
+                </a>
+                <a href="{{ url_for('main.logs') }}" class="nc-nav-link" style="margin:0;padding:8px 10px;">
+                  <i data-lucide="file-json"></i><span>Structured Logs</span>
+                </a>
+                <a href="{{ url_for('api.overview') }}" target="_blank" rel="noopener" class="nc-nav-link" style="margin:0;padding:8px 10px;">
+                  <i data-lucide="braces"></i><span>Overview JSON API</span>
+                </a>
+              </div>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <!-- Page Content -->
+      <main class="nc-content">
+        {% block content %}{% endblock %}
+      </main>
+
+      <!-- Footer -->
+      <footer class="nc-footer">
+        <span><strong class="text-light">{{ app_name }}</strong> · Enterprise Cloud Service Operations Portal · Monitored by <span class="text-info">LogSphere</span></span>
+        <span class="mono">v{{ app_version }} · {{ app_env }} · Telemetry: <span id="footerLastSync">—</span></span>
+      </footer>
+    </div>
+  </div>
+
+  <!-- Reusable Confirmation Modal -->
+  <div id="ncConfirmModal" class="nc-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="ncConfirmTitle">
+    <div class="nc-modal">
+      <div class="nc-modal-header">
+        <h5 id="ncConfirmTitle" class="mb-0 fw-semibold" style="font-size:15px;">Confirm Action</h5>
+        <button id="ncConfirmClose" class="nc-icon-btn" type="button" aria-label="Close dialog" style="width:30px;height:30px;">
+          <i data-lucide="x"></i>
+        </button>
+      </div>
+      <div id="ncConfirmBody" class="nc-modal-body text-secondary" style="font-size:13.5px;"></div>
+      <div class="nc-modal-footer">
+        <button id="ncConfirmCancel" type="button" class="nc-btn">Cancel</button>
+        <button id="ncConfirmAccept" type="button" class="nc-btn nc-btn-primary">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Generic Detail Modal (Activity / Log Event Inspection) -->
+  <div id="ncDetailModal" class="nc-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="ncDetailTitle">
+    <div class="nc-modal" style="max-width:640px;">
+      <div class="nc-modal-header">
+        <h5 id="ncDetailTitle" class="mb-0 fw-semibold" style="font-size:15px;">Details</h5>
+        <button id="ncDetailClose" class="nc-icon-btn" type="button" aria-label="Close details" style="width:30px;height:30px;">
+          <i data-lucide="x"></i>
+        </button>
+      </div>
+      <div id="ncDetailBody" class="nc-modal-body"></div>
+      <div class="nc-modal-footer">
+        <button id="ncDetailDone" type="button" class="nc-btn">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="ncToastContainer" class="nc-toast-container" aria-live="polite"></div>
+
+  <!-- Core Libraries -->
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js" crossorigin="anonymous"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js" crossorigin="anonymous"></script>
+
+  <!-- NexaCore App Core -->
+  <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/charts.js') }}"></script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

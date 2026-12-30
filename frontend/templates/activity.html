@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="nc-page-header">
+  <div>
+    <h1 class="nc-page-title">API Activity</h1>
+    <p class="nc-page-subtitle">Real HTTP request ledger captured by the NexaCore request instrumentation middleware.</p>
+  </div>
+  <div class="nc-page-actions">
+    <span class="nc-badge nc-badge-live" id="actBufferBadge">0 buffered</span>
+    <button id="actRefreshBtn" class="nc-btn" type="button">
+      <i data-lucide="refresh-cw"></i>
+      <span>Refresh</span>
+    </button>
+    <button id="actExportBtn" class="nc-btn" type="button">
+      <i data-lucide="download"></i>
+      <span>Export JSON</span>
+    </button>
+  </div>
+</div>
+
+<!-- Filters Card -->
+<div class="nc-card mb-4">
+  <div class="nc-card-body">
+    <div class="row g-3 align-items-end">
+      <div class="col-12 col-md-4">
+        <label for="actSearchInput" class="form-label small text-secondary mb-1">Search Endpoint / Request ID / Status</label>
+        <input id="actSearchInput" type="text" class="nc-control w-100" placeholder="e.g. /api/overview, 500, req-..." />
+      </div>
+      <div class="col-6 col-md-2">
+        <label for="actOutcomeSelect" class="form-label small text-secondary mb-1">Outcome</label>
+        <select id="actOutcomeSelect" class="nc-select w-100">
+          <option value="all">All Requests</option>
+          <option value="success">Successful (2xx/3xx)</option>
+          <option value="failure">Failed (4xx/5xx)</option>
+        </select>
+      </div>
+      <div class="col-6 col-md-2">
+        <label for="actMethodSelect" class="form-label small text-secondary mb-1">HTTP Method</label>
+        <select id="actMethodSelect" class="nc-select w-100">
+          <option value="ALL">All Methods</option>
+          <option value="GET">GET</option>
+          <option value="POST">POST</option>
+          <option value="PUT">PUT</option>
+          <option value="DELETE">DELETE</option>
+        </select>
+      </div>
+      <div class="col-6 col-md-2">
+        <label for="actTimeSelect" class="form-label small text-secondary mb-1">Time Window</label>
+        <select id="actTimeSelect" class="nc-select w-100">
+          <option value="">All Buffered</option>
+          <option value="5">Last 5 minutes</option>
+          <option value="15">Last 15 minutes</option>
+          <option value="60">Last 1 hour</option>
+          <option value="1440">Last 24 hours</option>
+        </select>
+      </div>
+      <div class="col-6 col-md-2 d-grid">
+        <button id="actClearFiltersBtn" type="button" class="nc-btn">
+          <i data-lucide="rotate-ccw"></i> Reset
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Activity Table -->
+<div class="nc-card">
+  <div class="nc-card-header">
+    <div>
+      <h2 class="nc-card-title"><i data-lucide="activity"></i> Request Log Stream</h2>
+      <p class="nc-card-subtitle">Click any row to inspect correlation details. Showing <strong class="text-light" id="actShownCount">0</strong> requests.</p>
+    </div>
+    <span class="nc-badge nc-badge-live">LIVE BACKEND</span>
+  </div>
+  <div class="nc-table-wrap">
+    <table class="nc-table">
+      <thead>
+        <tr>
+          <th>Method</th>
+          <th>API Endpoint</th>
+          <th>Status Code</th>
+          <th>Outcome</th>
+          <th>Response Time</th>
+          <th>Request ID</th>
+          <th>Timestamp (UTC)</th>
+        </tr>
+      </thead>
+      <tbody id="actTableBody">
+        <tr><td colspan="7" class="text-center py-5 text-secondary"><span class="nc-spinner me-2"></span>Loading API activity...</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/activity.js') }}"></script>
+{% endblock %}

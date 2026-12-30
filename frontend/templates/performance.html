@@ -1,0 +1,184 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="nc-page-header">
+  <div>
+    <h1 class="nc-page-title">System Performance</h1>
+    <p class="nc-page-subtitle">Application-level Flask telemetry kept strictly separate from AWS EC2 infrastructure metrics.</p>
+  </div>
+  <div class="nc-page-actions">
+    <div class="nc-segmented" role="group" aria-label="Performance trend source">
+      <button type="button" data-perf-mode="live" class="active">Live Backend</button>
+      <button type="button" data-perf-mode="sample">Sample Baseline</button>
+    </div>
+    <button id="perfRefreshBtn" class="nc-btn" type="button">
+      <i data-lucide="refresh-cw"></i> Refresh
+    </button>
+  </div>
+</div>
+
+<!-- Application-Level KPIs -->
+<div class="d-flex align-items-center gap-2 mb-3">
+  <h2 class="h6 mb-0 text-light fw-semibold">Application-Level Measurements</h2>
+  <span class="nc-badge nc-badge-live">LIVE BACKEND TELEMETRY</span>
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-6 col-xl-3">
+    <div class="nc-kpi accent-cyan">
+      <div class="nc-kpi-top">
+        <span class="nc-kpi-label">Request Count</span>
+        <span class="nc-kpi-icon"><i data-lucide="hash"></i></span>
+      </div>
+      <div class="nc-kpi-value mono" id="perfTotalReq">—</div>
+      <div class="nc-kpi-meta"><span>Throughput: <strong class="text-light mono" id="perfRpm">—</strong> rpm</span></div>
+    </div>
+  </div>
+  <div class="col-6 col-xl-3">
+    <div class="nc-kpi accent-indigo">
+      <div class="nc-kpi-top">
+        <span class="nc-kpi-label">Avg Response Time</span>
+        <span class="nc-kpi-icon"><i data-lucide="gauge"></i></span>
+      </div>
+      <div class="nc-kpi-value mono" id="perfAvgMs">—</div>
+      <div class="nc-kpi-meta"><span>P95: <strong class="text-light mono" id="perfP95Ms">—</strong> · P99: <strong class="text-light mono" id="perfP99Ms">—</strong></span></div>
+    </div>
+  </div>
+  <div class="col-6 col-xl-3">
+    <div class="nc-kpi accent-rose">
+      <div class="nc-kpi-top">
+        <span class="nc-kpi-label">Error Rate</span>
+        <span class="nc-kpi-icon"><i data-lucide="percent"></i></span>
+      </div>
+      <div class="nc-kpi-value mono" id="perfErrorRate">—</div>
+      <div class="nc-kpi-meta"><span>Failed: <strong class="text-light mono" id="perfFailedCount">—</strong></span></div>
+    </div>
+  </div>
+  <div class="col-6 col-xl-3">
+    <div class="nc-kpi accent-emerald">
+      <div class="nc-kpi-top">
+        <span class="nc-kpi-label">Application Uptime</span>
+        <span class="nc-kpi-icon"><i data-lucide="clock"></i></span>
+      </div>
+      <div class="nc-kpi-value mono" id="perfUptime">—</div>
+      <div class="nc-kpi-meta"><span>Window: <strong class="text-light mono" id="perfSampleWindow">0</strong> samples</span></div>
+    </div>
+  </div>
+</div>
+
+<!-- Charts Row -->
+<div class="row g-3 mb-4">
+  <div class="col-12 col-xl-6">
+    <div class="nc-card h-100">
+      <div class="nc-card-header">
+        <div>
+          <h3 class="nc-card-title"><i data-lucide="bar-chart-3"></i> Request Trends <span id="perfReqBadge" class="nc-badge nc-badge-live">LIVE</span></h3>
+          <p class="nc-card-subtitle">Requests processed per interval.</p>
+        </div>
+      </div>
+      <div class="nc-card-body">
+        <div class="nc-chart-container"><canvas id="perfRequestsChart"></canvas></div>
+      </div>
+    </div>
+  </div>
+  <div class="col-12 col-xl-6">
+    <div class="nc-card h-100">
+      <div class="nc-card-header">
+        <div>
+          <h3 class="nc-card-title"><i data-lucide="activity"></i> Response-Time Trends <span id="perfLatBadge" class="nc-badge nc-badge-live">LIVE</span></h3>
+          <p class="nc-card-subtitle">Average latency in milliseconds (ms).</p>
+        </div>
+      </div>
+      <div class="nc-card-body">
+        <div class="nc-chart-container"><canvas id="perfLatencyChart"></canvas></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Status Distribution + Top Endpoints -->
+<div class="row g-3 mb-4">
+  <div class="col-12 col-lg-4">
+    <div class="nc-card h-100">
+      <div class="nc-card-header">
+        <h3 class="nc-card-title"><i data-lucide="pie-chart"></i> HTTP Status Distribution</h3>
+      </div>
+      <div class="nc-card-body d-flex align-items-center justify-content-center">
+        <div class="nc-chart-container sm"><canvas id="perfStatusChart"></canvas></div>
+      </div>
+    </div>
+  </div>
+  <div class="col-12 col-lg-8">
+    <div class="nc-card h-100">
+      <div class="nc-card-header">
+        <div>
+          <h3 class="nc-card-title"><i data-lucide="route"></i> Endpoint Latency Breakdown</h3>
+          <p class="nc-card-subtitle">Measured directly from live Flask route timings.</p>
+        </div>
+      </div>
+      <div class="nc-table-wrap">
+        <table class="nc-table">
+          <thead>
+            <tr>
+              <th>Method</th>
+              <th>Endpoint</th>
+              <th>Requests</th>
+              <th>Errors</th>
+              <th>Error Rate</th>
+              <th>Avg Latency</th>
+            </tr>
+          </thead>
+          <tbody id="perfEndpointsBody">
+            <tr><td colspan="6" class="text-center py-4 text-secondary">Loading endpoint metrics...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- AWS EC2 Infrastructure Metrics (Explicitly Unconnected — No Fabricated Data) -->
+<div class="d-flex align-items-center gap-2 mb-3 flex-wrap">
+  <h2 class="h6 mb-0 text-light fw-semibold">AWS EC2 Infrastructure Metrics</h2>
+  <span class="nc-badge nc-badge-pending">CLOUDWATCH NOT CONNECTED</span>
+</div>
+<div class="nc-notice warning mb-3">
+  <i data-lucide="cloud-off"></i>
+  <div id="infraNoteText">
+    Host-level EC2 CPU, memory, disk, and network utilization are intentionally not fabricated in local mode. Deploy NexaCore on AWS EC2 with the Amazon CloudWatch Agent to populate real infrastructure telemetry in LogSphere.
+  </div>
+</div>
+<div class="row g-3">
+  <div class="col-6 col-xl-3">
+    <div class="nc-infra-placeholder">
+      <div class="small text-secondary mb-1">EC2 CPUUtilization</div>
+      <div class="h4 mono text-muted mb-1">— %</div>
+      <div class="small text-muted">Source: AWS/EC2</div>
+    </div>
+  </div>
+  <div class="col-6 col-xl-3">
+    <div class="nc-infra-placeholder">
+      <div class="small text-secondary mb-1">Memory Used</div>
+      <div class="h4 mono text-muted mb-1">— %</div>
+      <div class="small text-muted">Source: CWAgent mem_used_percent</div>
+    </div>
+  </div>
+  <div class="col-6 col-xl-3">
+    <div class="nc-infra-placeholder">
+      <div class="small text-secondary mb-1">Disk Used</div>
+      <div class="h4 mono text-muted mb-1">— %</div>
+      <div class="small text-muted">Source: CWAgent disk_used_percent</div>
+    </div>
+  </div>
+  <div class="col-6 col-xl-3">
+    <div class="nc-infra-placeholder">
+      <div class="small text-secondary mb-1">Network In</div>
+      <div class="h4 mono text-muted mb-1">— B/s</div>
+      <div class="small text-muted">Source: AWS/EC2 NetworkIn</div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/performance.js') }}"></script>
+{% endblock %}

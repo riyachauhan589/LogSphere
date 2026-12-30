@@ -1,0 +1,49 @@
+{
+  "agent": {
+    "metrics_collection_interval": 60,
+    "run_as_user": "cwagent"
+  },
+  "logs": {
+    "logs_collected": {
+      "files": {
+        "collect_list": [
+          {
+            "file_path": "/opt/nexacore/backend/logs/nexacore.log",
+            "log_group_name": "/logsphere/nexacore/application",
+            "log_stream_name": "{instance_id}/nexacore-json",
+            "timezone": "UTC",
+            "multi_line_start_pattern": "^\\{\"timestamp\":"
+          },
+          {
+            "file_path": "/var/log/nginx/nexacore_error.log",
+            "log_group_name": "/logsphere/nexacore/nginx-error",
+            "log_stream_name": "{instance_id}/nginx-error",
+            "timezone": "UTC"
+          }
+        ]
+      }
+    }
+  },
+  "metrics": {
+    "namespace": "LogSphere/NexaCore",
+    "append_dimensions": {
+      "InstanceId": "${aws:InstanceId}"
+    },
+    "metrics_collected": {
+      "cpu": {
+        "measurement": ["cpu_usage_active", "cpu_usage_idle"],
+        "metrics_collection_interval": 60,
+        "totalcpu": true
+      },
+      "mem": {
+        "measurement": ["mem_used_percent"],
+        "metrics_collection_interval": 60
+      },
+      "disk": {
+        "measurement": ["used_percent"],
+        "metrics_collection_interval": 60,
+        "resources": ["/"]
+      }
+    }
+  }
+}

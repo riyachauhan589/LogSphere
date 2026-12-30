@@ -1,0 +1,212 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="nc-page-header">
+  <div>
+    <h1 class="nc-page-title">Overview Dashboard</h1>
+    <p class="nc-page-subtitle">Real-time operational status and structured telemetry for the NexaCore workload.</p>
+  </div>
+  <div class="nc-page-actions">
+    <span class="nc-badge nc-badge-live"><span class="nc-pulse-dot" style="width:6px;height:6px;"></span> Backend Live</span>
+    <button id="dashRefreshBtn" class="nc-btn" type="button">
+      <i data-lucide="refresh-cw"></i>
+      <span>Refresh</span>
+    </button>
+    <a href="{{ url_for('main.settings') }}#diagnostics" class="nc-btn nc-btn-primary">
+      <i data-lucide="flask-conical"></i>
+      <span>Run Diagnostic</span>
+    </a>
+  </div>
+</div>
+
+<!-- KPI Row (ALL live backend measurements) -->
+<div class="row g-3 mb-4">
+  <div class="col-12 col-sm-6 col-xl-3">
+    <div class="nc-kpi accent-emerald" id="kpiStatusCard">
+      <div class="nc-kpi-top">
+        <span class="nc-kpi-label">Application Status</span>
+        <span class="nc-kpi-icon"><i data-lucide="shield-check"></i></span>
+      </div>
+      <div class="nc-kpi-value" id="kpiAppStatus">Checking...</div>
+      <div class="nc-kpi-meta">
+        <span>Uptime: <strong class="text-light mono" id="kpiUptime">—</strong></span>
+        <span class="nc-badge nc-badge-live">LIVE</span>
+      </div>
+    </div>
+  </div>
+  <div class="col-12 col-sm-6 col-xl-3">
+    <div class="nc-kpi accent-cyan">
+      <div class="nc-kpi-top">
+        <span class="nc-kpi-label">Total API Requests</span>
+        <span class="nc-kpi-icon"><i data-lucide="activity"></i></span>
+      </div>
+      <div class="nc-kpi-value mono" id="kpiTotalRequests">—</div>
+      <div class="nc-kpi-meta">
+        <span>Availability: <strong class="text-light mono" id="kpiAvailability">—</strong></span>
+        <span class="nc-badge nc-badge-live">LIVE</span>
+      </div>
+    </div>
+  </div>
+  <div class="col-12 col-sm-6 col-xl-3">
+    <div class="nc-kpi accent-emerald">
+      <div class="nc-kpi-top">
+        <span class="nc-kpi-label">Successful Requests</span>
+        <span class="nc-kpi-icon"><i data-lucide="check-circle-2"></i></span>
+      </div>
+      <div class="nc-kpi-value mono" id="kpiSuccessRequests">—</div>
+      <div class="nc-kpi-meta">
+        <span>Avg latency: <strong class="text-light mono" id="kpiAvgLatency">—</strong></span>
+        <span class="nc-badge nc-badge-live">LIVE</span>
+      </div>
+    </div>
+  </div>
+  <div class="col-12 col-sm-6 col-xl-3">
+    <div class="nc-kpi accent-rose">
+      <div class="nc-kpi-top">
+        <span class="nc-kpi-label">Failed Requests</span>
+        <span class="nc-kpi-icon"><i data-lucide="alert-triangle"></i></span>
+      </div>
+      <div class="nc-kpi-value mono" id="kpiFailedRequests">—</div>
+      <div class="nc-kpi-meta">
+        <span>Error rate: <strong class="text-light mono" id="kpiErrorRate">—</strong></span>
+        <span class="nc-badge nc-badge-live">LIVE</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Data Source Notice Banner -->
+<div class="nc-notice info mb-4" id="chartSourceNotice">
+  <i data-lucide="info"></i>
+  <div>
+    <strong>Telemetry Transparency:</strong> All KPI cards, recent API activity, and system events are
+    <strong>live backend measurements</strong> from this Flask instance. On trend charts below, switch between
+    <span class="mono text-light">Live Backend</span> (per-minute actual traffic) and
+    <span class="mono text-warning">Sample Baseline</span> (12 synthetic hourly demonstration points).
+  </div>
+</div>
+
+<!-- Charts Row -->
+<div class="row g-3 mb-4">
+  <div class="col-12 col-xl-8">
+    <div class="nc-card h-100">
+      <div class="nc-card-header flex-wrap">
+        <div>
+          <h2 class="nc-card-title">
+            <i data-lucide="trending-up"></i>
+            <span>Request Trends</span>
+            <span id="reqChartSourceBadge" class="nc-badge nc-badge-live">LIVE BACKEND</span>
+          </h2>
+          <p class="nc-card-subtitle" id="reqChartSubtitle">Per-minute HTTP request volume recorded by Flask.</p>
+        </div>
+        <div class="nc-segmented" role="group" aria-label="Chart data source">
+          <button type="button" data-series-mode="live" class="active">Live Backend</button>
+          <button type="button" data-series-mode="sample">Sample Baseline</button>
+        </div>
+      </div>
+      <div class="nc-card-body">
+        <div class="nc-chart-container">
+          <canvas id="requestTrendsChart"></canvas>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-12 col-xl-4">
+    <div class="nc-card h-100">
+      <div class="nc-card-header">
+        <div>
+          <h2 class="nc-card-title">
+            <i data-lucide="shield-alert"></i>
+            <span>Error Trends</span>
+            <span id="errChartSourceBadge" class="nc-badge nc-badge-live">LIVE</span>
+          </h2>
+          <p class="nc-card-subtitle">4xx client errors vs 5xx server failures.</p>
+        </div>
+      </div>
+      <div class="nc-card-body">
+        <div class="nc-chart-container">
+          <canvas id="errorTrendsChart"></canvas>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Secondary Stats Bar -->
+<div class="row g-3 mb-4">
+  <div class="col-6 col-lg-3">
+    <div class="nc-card p-3">
+      <div class="text-secondary small mb-1">INFO Events (Buffered)</div>
+      <div class="h4 mb-0 mono text-info" id="statLogInfo">0</div>
+    </div>
+  </div>
+  <div class="col-6 col-lg-3">
+    <div class="nc-card p-3">
+      <div class="text-secondary small mb-1">WARNING Events</div>
+      <div class="h4 mb-0 mono text-warning" id="statLogWarn">0</div>
+    </div>
+  </div>
+  <div class="col-6 col-lg-3">
+    <div class="nc-card p-3">
+      <div class="text-secondary small mb-1">ERROR / CRITICAL</div>
+      <div class="h4 mb-0 mono text-danger" id="statLogError">0</div>
+    </div>
+  </div>
+  <div class="col-6 col-lg-3">
+    <div class="nc-card p-3">
+      <div class="text-secondary small mb-1">Simulated Fault Runs</div>
+      <div class="h4 mb-0 mono text-light" id="statSimRuns">0</div>
+    </div>
+  </div>
+</div>
+
+<!-- Recent Activity & System Events -->
+<div class="row g-3">
+  <div class="col-12 col-xl-7">
+    <div class="nc-card h-100">
+      <div class="nc-card-header">
+        <div>
+          <h2 class="nc-card-title"><i data-lucide="list-ordered"></i> Recent API Activity</h2>
+          <p class="nc-card-subtitle">Latest HTTP requests processed by NexaCore.</p>
+        </div>
+        <a href="{{ url_for('main.activity') }}" class="nc-btn nc-btn-sm">View All</a>
+      </div>
+      <div class="nc-table-wrap">
+        <table class="nc-table">
+          <thead>
+            <tr>
+              <th>Method</th>
+              <th>Endpoint</th>
+              <th>Status</th>
+              <th>Latency</th>
+              <th>Time (UTC)</th>
+            </tr>
+          </thead>
+          <tbody id="dashActivityBody">
+            <tr><td colspan="5" class="text-center py-4 text-secondary"><span class="nc-spinner me-2"></span>Loading activity...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-12 col-xl-5">
+    <div class="nc-card h-100">
+      <div class="nc-card-header">
+        <div>
+          <h2 class="nc-card-title"><i data-lucide="terminal-square"></i> Recent System Events</h2>
+          <p class="nc-card-subtitle">Structured JSON events from Python logger.</p>
+        </div>
+        <a href="{{ url_for('main.logs') }}" class="nc-btn nc-btn-sm">Open Viewer</a>
+      </div>
+      <div id="dashEventsFeed">
+        <div class="nc-empty py-4"><span class="nc-spinner me-2"></span>Loading events...</div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>
+{% endblock %}

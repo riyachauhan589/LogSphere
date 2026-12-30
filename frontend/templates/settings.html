@@ -1,0 +1,178 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="nc-page-header">
+  <div>
+    <h1 class="nc-page-title">Settings &amp; Diagnostics</h1>
+    <p class="nc-page-subtitle">Safe runtime configuration metadata, API inventory, and token-protected failure simulation for LogSphere testing.</p>
+  </div>
+  <div class="nc-page-actions">
+    <button id="setRefreshBtn" class="nc-btn" type="button">
+      <i data-lucide="refresh-cw"></i> Refresh Info
+    </button>
+  </div>
+</div>
+
+<!-- Info Grid -->
+<div class="row g-3 mb-4">
+  <div class="col-12 col-lg-6">
+    <div class="nc-card h-100">
+      <div class="nc-card-header">
+        <h2 class="nc-card-title"><i data-lucide="box"></i> Application Information</h2>
+        <span class="nc-badge nc-badge-live">READ-ONLY</span>
+      </div>
+      <div class="nc-card-body">
+        <dl class="row mb-0 g-2" id="settingsAppInfo">
+          <dt class="col-5 text-secondary">Loading...</dt>
+          <dd class="col-7 text-light mb-0">—</dd>
+        </dl>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-12 col-lg-6">
+    <div class="nc-card h-100">
+      <div class="nc-card-header">
+        <h2 class="nc-card-title"><i data-lucide="file-text"></i> Structured Logging Configuration</h2>
+        <span class="nc-badge nc-badge-info">CLOUDWATCH READY</span>
+      </div>
+      <div class="nc-card-body">
+        <dl class="row mb-0 g-2" id="settingsLogInfo">
+          <dt class="col-5 text-secondary">Loading...</dt>
+          <dd class="col-7 text-light mb-0">—</dd>
+        </dl>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Controlled Failure Simulation Console -->
+<div class="nc-card mb-4" id="diagnostics">
+  <div class="nc-card-header flex-wrap">
+    <div>
+      <h2 class="nc-card-title"><i data-lucide="flask-conical"></i> Controlled Failure Simulation Console</h2>
+      <p class="nc-card-subtitle">Trigger safe, bounded operational events to validate CloudWatch Logs, metric filters, and SNS alarms.</p>
+    </div>
+    <span id="diagTokenStatusBadge" class="nc-badge nc-badge-pending">Checking config...</span>
+  </div>
+  <div class="nc-card-body">
+    <div class="nc-notice warning mb-4">
+      <i data-lucide="lock"></i>
+      <div>
+        All simulation endpoints require <span class="mono">POST</span> and a valid <span class="mono">DEMO_CONTROL_TOKEN</span>.
+        The token you enter below is kept strictly in memory for the current page action — never persisted to localStorage, logged, or embedded in source code.
+      </div>
+    </div>
+
+    <div class="row g-3 mb-4">
+      <div class="col-12 col-md-6">
+        <label for="diagTokenInput" class="form-label small text-secondary mb-1">DEMO_CONTROL_TOKEN</label>
+        <input id="diagTokenInput" type="password" autocomplete="off" class="nc-control w-100 mono" placeholder="Enter your configured control token..." />
+      </div>
+      <div class="col-12 col-md-6">
+        <label for="diagMessageInput" class="form-label small text-secondary mb-1">Event Message (Optional)</label>
+        <input id="diagMessageInput" type="text" maxlength="180" class="nc-control w-100" placeholder="Custom message for CloudWatch log validation..." />
+      </div>
+    </div>
+
+    <div class="row g-3 mb-3">
+      <!-- Warning Trigger -->
+      <div class="col-12 col-lg-4">
+        <div class="nc-service-card d-flex flex-column">
+          <div class="d-flex align-items-center justify-content-between mb-2">
+            <span class="nc-badge nc-badge-warning">WARNING</span>
+            <span class="mono small text-muted">/api/test/warning</span>
+          </div>
+          <h3 class="h6 text-light fw-semibold mb-1">Generate Warning Event</h3>
+          <p class="small text-secondary mb-3 flex-grow-1">Emits a structured JSON WARNING log without degrading service health.</p>
+          <button id="btnSimWarning" type="button" class="nc-btn nc-btn-warning w-100">
+            <i data-lucide="alert-triangle"></i> Trigger Warning
+          </button>
+        </div>
+      </div>
+
+      <!-- Error Trigger -->
+      <div class="col-12 col-lg-4">
+        <div class="nc-service-card d-flex flex-column">
+          <div class="d-flex align-items-center justify-content-between mb-2">
+            <span class="nc-badge nc-badge-error">ERROR / 5xx</span>
+            <span class="mono small text-muted">/api/test/error</span>
+          </div>
+          <h3 class="h6 text-light fw-semibold mb-1">Generate Controlled Error</h3>
+          <p class="small text-secondary mb-2">Logs a simulated failure and returns HTTP 500 while keeping Flask healthy.</p>
+          <div class="mb-3">
+            <select id="diagSeveritySelect" class="nc-select w-100">
+              <option value="ERROR">Severity: ERROR (HTTP 500)</option>
+              <option value="CRITICAL">Severity: CRITICAL (HTTP 500)</option>
+            </select>
+          </div>
+          <button id="btnSimError" type="button" class="nc-btn nc-btn-danger w-100 mt-auto">
+            <i data-lucide="zap"></i> Trigger Controlled Error
+          </button>
+        </div>
+      </div>
+
+      <!-- Bounded CPU Load Trigger -->
+      <div class="col-12 col-lg-4">
+        <div class="nc-service-card d-flex flex-column">
+          <div class="d-flex align-items-center justify-content-between mb-2">
+            <span class="nc-badge nc-badge-info">BOUNDED LOAD</span>
+            <span class="mono small text-muted">/api/test/cpu-load</span>
+          </div>
+          <h3 class="h6 text-light fw-semibold mb-1">Run Bounded CPU Workload</h3>
+          <p class="small text-secondary mb-2">Duty-cycled SHA-256 workload with hard execution limit (<span id="maxCpuHint" class="mono text-light">10s</span> max).</p>
+          <div class="row g-2 mb-3">
+            <div class="col-6">
+              <input id="diagCpuDuration" type="number" min="0.5" max="10" step="0.5" value="2" class="nc-control w-100 mono" aria-label="CPU duration seconds" />
+              <div class="small text-muted mt-1">Duration (s)</div>
+            </div>
+            <div class="col-6">
+              <input id="diagCpuIntensity" type="number" min="0.1" max="0.9" step="0.1" value="0.5" class="nc-control w-100 mono" aria-label="CPU intensity" />
+              <div class="small text-muted mt-1">Intensity (0.1–0.9)</div>
+            </div>
+          </div>
+          <button id="btnSimCpu" type="button" class="nc-btn nc-btn-primary w-100 mt-auto">
+            <i data-lucide="cpu"></i> Execute CPU Test
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div id="diagResultWrap" class="d-none mt-3">
+      <div class="d-flex align-items-center justify-content-between mb-2">
+        <span class="small fw-semibold text-light">Last Diagnostic Response</span>
+        <span id="diagResultStatus" class="nc-badge nc-badge-neutral mono">—</span>
+      </div>
+      <pre id="diagResultJson" class="nc-code-box mb-0"></pre>
+    </div>
+  </div>
+</div>
+
+<!-- API Service Inventory -->
+<div class="nc-card">
+  <div class="nc-card-header">
+    <div>
+      <h2 class="nc-card-title"><i data-lucide="webhook"></i> API Service Inventory</h2>
+      <p class="nc-card-subtitle">Active REST endpoints exposed by this NexaCore instance. No secrets or environment values are shown.</p>
+    </div>
+  </div>
+  <div class="nc-table-wrap">
+    <table class="nc-table">
+      <thead>
+        <tr>
+          <th>Method</th>
+          <th>Endpoint Path</th>
+          <th>Category</th>
+          <th>Authorization</th>
+        </tr>
+      </thead>
+      <tbody id="settingsEndpointsBody">
+        <tr><td colspan="4" class="text-center py-4 text-secondary">Loading API directory...</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/settings.js') }}"></script>
+{% endblock %}

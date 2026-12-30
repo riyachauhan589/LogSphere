@@ -1,0 +1,121 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="nc-page-header">
+  <div>
+    <h1 class="nc-page-title">Service Health</h1>
+    <p class="nc-page-subtitle">Direct probe verification against <span class="mono text-info">/health</span>, <span class="mono text-info">/ready</span>, and <span class="mono text-info">/api/services</span>.</p>
+  </div>
+  <div class="nc-page-actions">
+    <button id="healthProbeNowBtn" class="nc-btn nc-btn-primary" type="button">
+      <i data-lucide="radar"></i>
+      <span>Run Health Probe</span>
+    </button>
+  </div>
+</div>
+
+<!-- Overall Banner -->
+<div id="healthBanner" class="nc-notice info mb-4">
+  <i data-lucide="loader-2"></i>
+  <div>Checking live backend health and readiness endpoints...</div>
+</div>
+
+<!-- Top Summary KPIs -->
+<div class="row g-3 mb-4">
+  <div class="col-12 col-sm-6 col-xl-3">
+    <div class="nc-kpi accent-emerald">
+      <div class="nc-kpi-top">
+        <span class="nc-kpi-label">Backend Status</span>
+        <span class="nc-kpi-icon"><i data-lucide="server"></i></span>
+      </div>
+      <div class="nc-kpi-value" id="shBackendStatus">—</div>
+      <div class="nc-kpi-meta">
+        <span>GET /health</span>
+        <span class="nc-badge nc-badge-live" id="shHttpBadge">—</span>
+      </div>
+    </div>
+  </div>
+  <div class="col-12 col-sm-6 col-xl-3">
+    <div class="nc-kpi accent-cyan">
+      <div class="nc-kpi-top">
+        <span class="nc-kpi-label">API Availability</span>
+        <span class="nc-kpi-icon"><i data-lucide="check-check"></i></span>
+      </div>
+      <div class="nc-kpi-value mono" id="shAvailability">—</div>
+      <div class="nc-kpi-meta">
+        <span>Recorded HTTP requests</span>
+        <span class="nc-badge nc-badge-live">LIVE</span>
+      </div>
+    </div>
+  </div>
+  <div class="col-12 col-sm-6 col-xl-3">
+    <div class="nc-kpi accent-indigo">
+      <div class="nc-kpi-top">
+        <span class="nc-kpi-label">Probe Response Time</span>
+        <span class="nc-kpi-icon"><i data-lucide="timer"></i></span>
+      </div>
+      <div class="nc-kpi-value mono" id="shProbeLatency">—</div>
+      <div class="nc-kpi-meta">
+        <span>Last check: <span id="shLastCheck" class="mono text-light">—</span></span>
+      </div>
+    </div>
+  </div>
+  <div class="col-12 col-sm-6 col-xl-3">
+    <div class="nc-kpi accent-emerald">
+      <div class="nc-kpi-top">
+        <span class="nc-kpi-label">Application Uptime</span>
+        <span class="nc-kpi-icon"><i data-lucide="clock"></i></span>
+      </div>
+      <div class="nc-kpi-value mono" id="shUptime">—</div>
+      <div class="nc-kpi-meta">
+        <span>Readiness: <strong id="shReadyStatus" class="text-light">—</strong></span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Service Component Cards -->
+<div class="nc-card mb-4">
+  <div class="nc-card-header">
+    <div>
+      <h2 class="nc-card-title"><i data-lucide="layers"></i> Service Components</h2>
+      <p class="nc-card-subtitle">Status of NexaCore subsystems and external AWS CloudWatch integration.</p>
+    </div>
+    <span class="nc-badge nc-badge-live">AUTO-REFRESH 15s</span>
+  </div>
+  <div class="nc-card-body">
+    <div id="servicesGrid" class="row g-3">
+      <div class="col-12 text-center py-4 text-secondary"><span class="nc-spinner me-2"></span>Loading service matrix...</div>
+    </div>
+  </div>
+</div>
+
+<!-- Raw Probe JSON Responses -->
+<div class="row g-3">
+  <div class="col-12 col-lg-6">
+    <div class="nc-card h-100">
+      <div class="nc-card-header">
+        <h2 class="nc-card-title"><i data-lucide="file-json"></i> <span class="mono">GET /health</span> Response</h2>
+        <span class="nc-badge nc-badge-neutral mono" id="rawHealthCode">Pending</span>
+      </div>
+      <div class="nc-card-body">
+        <pre id="rawHealthJson" class="nc-code-box mb-0">Awaiting live probe...</pre>
+      </div>
+    </div>
+  </div>
+  <div class="col-12 col-lg-6">
+    <div class="nc-card h-100">
+      <div class="nc-card-header">
+        <h2 class="nc-card-title"><i data-lucide="file-json"></i> <span class="mono">GET /ready</span> Response</h2>
+        <span class="nc-badge nc-badge-neutral mono" id="rawReadyCode">Pending</span>
+      </div>
+      <div class="nc-card-body">
+        <pre id="rawReadyJson" class="nc-code-box mb-0">Awaiting live probe...</pre>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/health.js') }}"></script>
+{% endblock %}

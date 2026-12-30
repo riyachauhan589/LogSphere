@@ -1,0 +1,2 @@
+# Minimal dependency solely for standalone UI template preview (preview.py)
+Flask>=3.0.3,<4.0

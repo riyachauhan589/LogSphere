@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="nc-card mx-auto my-5" style="max-width:560px;">
+  <div class="nc-card-body text-center py-5 px-4">
+    <div class="nc-empty-icon" style="width:58px;height:58px;background:var(--nc-cyan-soft);color:var(--nc-cyan-bright);">
+      <i data-lucide="compass" style="width:28px;height:28px;"></i>
+    </div>
+    <div class="mono text-info fw-bold mb-1" style="font-size:13px;letter-spacing:0.12em;">HTTP 404</div>
+    <h1 class="h3 fw-bold text-light mb-2">Resource Not Found</h1>
+    <p class="text-secondary mb-4" style="font-size:13.5px;">
+      The requested operational view or route does not exist on this NexaCore instance. This event has been recorded in structured application logs.
+    </p>
+    <div class="d-flex justify-content-center gap-2 flex-wrap">
+      <a href="{{ url_for('main.dashboard') }}" class="nc-btn nc-btn-primary">
+        <i data-lucide="layout-dashboard"></i> Return to Dashboard
+      </a>
+      <a href="{{ url_for('main.logs') }}" class="nc-btn">
+        <i data-lucide="terminal-square"></i> View System Logs
+      </a>
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,32 @@
+# Systemd Service Unit for NexaCore (Gunicorn bound to 127.0.0.1:8000)
+# Install at: /etc/systemd/system/nexacore.service
+# Enable:     sudo systemctl daemon-reload && sudo systemctl enable --now nexacore
+
+[Unit]
+Description=NexaCore Enterprise Cloud Service Operations Portal (Gunicorn)
+After=network.target
+
+[Service]
+Type=notify
+User=ubuntu
+Group=www-data
+WorkingDirectory=/opt/nexacore/backend
+EnvironmentFile=/opt/nexacore/backend/.env
+ExecStart=/opt/nexacore/backend/.venv/bin/gunicorn \
+    --workers 2 \
+    --threads 4 \
+    --bind 127.0.0.1:8000 \
+    --timeout 30 \
+    --access-logfile - \
+    --error-logfile - \
+    wsgi:app
+ExecReload=/bin/kill -s HUP $MAINPID
+Restart=always
+RestartSec=5
+KillMode=mixed
+TimeoutStopSec=15
+PrivateTmp=true
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

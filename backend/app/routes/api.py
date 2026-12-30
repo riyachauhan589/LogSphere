@@ -1,0 +1,477 @@
+"""REST API endpoints for NexaCore telemetry and controlled failure simulation."""
+
+from __future__ import annotations
+
+import platform
+import sys
+
+from flask import Blueprint, current_app, g, jsonify, request
+
+from app.utils.logger import utc_now_iso
+from app.utils.security import (
+    validate_cpu_load_params,
+    validate_safe_text,
+    verify_csrf_if_cookie_session,
+    verify_demo_control_token,
+)
+
+api_bp = Blueprint("api", __name__, url_prefix="/api")
+
+
+def _parse_int_query(name: str, default: int, minimum: int = 1, maximum: int = 500) -> int:
+    raw = request.args.get(name)
+    if raw is None or raw == "":
+        return default
+    try:
+        value = int(raw)
+    except ValueError:
+        return default
+    return max(minimum, min(maximum, value))
+
+
+def _require_json_object() -> tuple[dict, tuple | None]:
+    """Parse optional JSON body safely; reject invalid JSON or non-object payloads."""
+    raw = request.get_data(cache=True, as_text=True)
+    if not raw or not raw.strip():
+        return {}, None
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        return {}, (
+            jsonify(
+                {
+                    "error": "invalid_request",
+                    "message": "Request body must be a valid JSON object.",
+                    "request_id": getattr(g, "request_id", None),
+                }
+            ),
+            400,
+        )
+    return payload, None
+
+
+def _authorize_test_request() -> tuple | None:
+    """Enforce DEMO_CONTROL_TOKEN and CSRF checks on all controlled test endpoints."""
+    logger = current_app.extensions["nexacore_logger"]
+
+    if not verify_csrf_if_cookie_session():
+        logger.warning(
+            "Controlled test endpoint rejected due to missing or invalid CSRF verification",
+            extra={
+                "event": "test_endpoint_csrf_rejected",
+                "source_module": "routes.api",
+                "status_code": 403,
+                "request_id": getattr(g, "request_id", None),
+            },
+        )
+        return (
+            jsonify(
+                {
+                    "error": "csrf_failed",
+                    "message": "CSRF verification failed. Supply X-CSRF-Token or call with X-Demo-Token.",
+                    "request_id": getattr(g, "request_id", None),
+                }
+            ),
+            403,
+        )
+
+    authorized, status_code, message = verify_demo_control_token()
+    if not authorized:
+        logger.warning(
+            "Unauthorized access attempt to controlled diagnostic endpoint",
+            extra={
+                "event": "test_endpoint_unauthorized",
+                "source_module": "routes.api",
+                "status_code": status_code,
+                "request_id": getattr(g, "request_id", None),
+                "category": "security",
+            },
+        )
+        return (
+            jsonify(
+                {
+                    "error": "unauthorized" if status_code in {401, 403} else "disabled",
+                    "message": message,
+                    "request_id": getattr(g, "request_id", None),
+                }
+            ),
+            status_code,
+        )
+    return None
+
+
+# ---------------------------------------------------------------------------
+# Monitoring & Telemetry REST APIs
+# ---------------------------------------------------------------------------
+
+
+@api_bp.get("/overview")
+def overview():
+    """Return actual backend statistics plus explicitly tagged sample trend baseline."""
+    monitor = current_app.extensions["monitoring"]
+    payload = monitor.get_overview(
+        app_name=current_app.config["APP_NAME"],
+        version=current_app.config["APP_VERSION"],
+        environment=current_app.config["ENVIRONMENT"],
+    )
+    return jsonify(payload), 200
+
+
+@api_bp.get("/services")
+def services():
+    """Return live service health information and CloudWatch integration status."""
+    monitor = current_app.extensions["monitoring"]
+    log_meta = current_app.extensions["log_meta"]
+    return jsonify(monitor.get_services_status(log_meta=log_meta)), 200
+
+
+@api_bp.get("/activity")
+def activity():
+    """Return filtered real backend HTTP request activity."""
+    monitor = current_app.extensions["monitoring"]
+    outcome = request.args.get("outcome", "all")
+    method = request.args.get("method", "ALL")
+    search = request.args.get("search", "")
+    since_minutes_raw = request.args.get("since_minutes", "")
+    since_minutes = None
+    if since_minutes_raw.isdigit():
+        since_minutes = max(1, min(1440, int(since_minutes_raw)))
+    limit = _parse_int_query("limit", default=100, minimum=1, maximum=500)
+
+    payload = monitor.get_activity(
+        outcome=outcome,
+        method=method,
+        search=search,
+        since_minutes=since_minutes,
+        limit=limit,
+    )
+    return jsonify(payload), 200
+
+
+@api_bp.get("/events")
+def events():
+    """Return sanitized structured application events generated by Python logging."""
+    monitor = current_app.extensions["monitoring"]
+    level = request.args.get("level", "ALL")
+    module = request.args.get("module", "all")
+    search = request.args.get("search", "")
+    limit = _parse_int_query("limit", default=100, minimum=1, maximum=500)
+
+    items = monitor.events.list_events(level=level, module=module, search=search, limit=limit)
+    return (
+        jsonify(
+            {
+                "count": len(items),
+                "total_buffered": monitor.events.total_buffered(),
+                "level_counts": monitor.events.counts_by_level(),
+                "modules": monitor.events.distinct_modules(),
+                "data_source": "live_backend",
+                "timestamp": utc_now_iso(),
+                "items": items,
+            }
+        ),
+        200,
+    )
+
+
+@api_bp.get("/performance")
+def performance():
+    """Return application-level performance metrics (distinct from EC2 host metrics)."""
+    monitor = current_app.extensions["monitoring"]
+    return jsonify(monitor.get_performance()), 200
+
+
+@api_bp.get("/settings")
+def settings_info():
+    """Return strictly non-secret application, logging, and API service metadata."""
+    log_meta = current_app.extensions["log_meta"]
+    monitor = current_app.extensions["monitoring"]
+    control_configured = bool(current_app.config.get("DEMO_CONTROL_TOKEN"))
+
+    endpoints = [
+        {"method": "GET", "path": "/health", "category": "Health", "auth": "Public"},
+        {"method": "GET", "path": "/ready", "category": "Readiness", "auth": "Public"},
+        {"method": "GET", "path": "/api/overview", "category": "Monitoring", "auth": "Public"},
+        {"method": "GET", "path": "/api/services", "category": "Monitoring", "auth": "Public"},
+        {"method": "GET", "path": "/api/activity", "category": "Monitoring", "auth": "Public"},
+        {"method": "GET", "path": "/api/events", "category": "Monitoring", "auth": "Public"},
+        {"method": "GET", "path": "/api/performance", "category": "Monitoring", "auth": "Public"},
+        {"method": "GET", "path": "/api/settings", "category": "Metadata", "auth": "Public"},
+        {"method": "POST", "path": "/api/test/warning", "category": "Simulation", "auth": "DEMO_CONTROL_TOKEN"},
+        {"method": "POST", "path": "/api/test/error", "category": "Simulation", "auth": "DEMO_CONTROL_TOKEN"},
+        {"method": "POST", "path": "/api/test/cpu-load", "category": "Simulation", "auth": "DEMO_CONTROL_TOKEN"},
+    ]
+
+    return (
+        jsonify(
+            {
+                "timestamp": utc_now_iso(),
+                "application": {
+                    "name": current_app.config["APP_NAME"],
+                    "version": current_app.config["APP_VERSION"],
+                    "environment": current_app.config["ENVIRONMENT"],
+                    "debug_mode": bool(current_app.config["DEBUG"]),
+                    "region": current_app.config["DEPLOYMENT_REGION"],
+                    "observability_stack": current_app.config["OBSERVABILITY_STACK"],
+                    "started_at": monitor.start_time_utc,
+                    "uptime_seconds": monitor.get_uptime_seconds(),
+                },
+                "runtime": {
+                    "python_version": sys.version.split()[0],
+                    "platform": platform.system(),
+                    "wsgi_ready": True,
+                    "secret_key_configured": bool(current_app.config.get("SECRET_KEY_CONFIGURED")),
+                },
+                "logging": log_meta,
+                "diagnostics": {
+                    "control_token_configured": control_configured,
+                    "max_cpu_test_seconds": current_app.config["MAX_CPU_TEST_SECONDS"],
+                    "cpu_test_running": monitor.cpu_test_running,
+                },
+                "endpoints": endpoints,
+            }
+        ),
+        200,
+    )
+
+
+# ---------------------------------------------------------------------------
+# Controlled Failure Simulation Endpoints (Protected by DEMO_CONTROL_TOKEN)
+# ---------------------------------------------------------------------------
+
+
+@api_bp.post("/test/warning")
+def simulate_warning():
+    """Emit a controlled WARNING log event for CloudWatch Logs/Alarms validation."""
+    auth_error = _authorize_test_request()
+    if auth_error is not None:
+        return auth_error
+
+    payload, parse_error = _require_json_object()
+    if parse_error is not None:
+        return parse_error
+
+    message, msg_err = validate_safe_text(
+        payload.get("message"),
+        field_name="message",
+        max_length=180,
+        default="Simulated warning event triggered via LogSphere diagnostic endpoint",
+    )
+    if msg_err:
+        return jsonify({"error": "validation_error", "message": msg_err}), 400
+
+    category, cat_err = validate_safe_text(
+        payload.get("category"),
+        field_name="category",
+        max_length=40,
+        default="diagnostic_test",
+    )
+    if cat_err:
+        return jsonify({"error": "validation_error", "message": cat_err}), 400
+
+    monitor = current_app.extensions["monitoring"]
+    logger = current_app.extensions["nexacore_logger"]
+    monitor.record_warning_event()
+
+    logger.warning(
+        message,
+        extra={
+            "event": "controlled_warning",
+            "source_module": "routes.api.diagnostics",
+            "status_code": 200,
+            "request_id": getattr(g, "request_id", None),
+            "category": category,
+            "simulated": True,
+        },
+    )
+
+    return (
+        jsonify(
+            {
+                "status": "warning_logged",
+                "level": "WARNING",
+                "simulated": True,
+                "message": message,
+                "category": category,
+                "request_id": getattr(g, "request_id", None),
+                "timestamp": utc_now_iso(),
+            }
+        ),
+        200,
+    )
+
+
+@api_bp.post("/test/error")
+def simulate_error():
+    """Trigger a controlled ERROR or CRITICAL event without crashing the application."""
+    auth_error = _authorize_test_request()
+    if auth_error is not None:
+        return auth_error
+
+    payload, parse_error = _require_json_object()
+    if parse_error is not None:
+        return parse_error
+
+    message, msg_err = validate_safe_text(
+        payload.get("message"),
+        field_name="message",
+        max_length=180,
+        default="Simulated application error triggered for LogSphere CloudWatch alarm test",
+    )
+    if msg_err:
+        return jsonify({"error": "validation_error", "message": msg_err}), 400
+
+    severity = str(payload.get("severity", "ERROR")).strip().upper()
+    if severity not in {"ERROR", "CRITICAL"}:
+        return (
+            jsonify(
+                {
+                    "error": "validation_error",
+                    "message": "'severity' must be either 'ERROR' or 'CRITICAL'.",
+                }
+            ),
+            400,
+        )
+
+    raw_status = payload.get("status_code", 500)
+    if isinstance(raw_status, bool) or raw_status not in {500, 502, 503}:
+        return (
+            jsonify(
+                {
+                    "error": "validation_error",
+                    "message": "'status_code' must be one of 500, 502, or 503.",
+                }
+            ),
+            400,
+        )
+
+    monitor = current_app.extensions["monitoring"]
+    logger = current_app.extensions["nexacore_logger"]
+    monitor.record_simulated_error()
+
+    try:
+        raise RuntimeError(f"Controlled diagnostic exception ({severity})")
+    except RuntimeError:
+        log_fn = logger.critical if severity == "CRITICAL" else logger.error
+        log_fn(
+            message,
+            extra={
+                "event": "controlled_error",
+                "source_module": "routes.api.diagnostics",
+                "status_code": raw_status,
+                "error_type": "SimulatedRuntimeError",
+                "request_id": getattr(g, "request_id", None),
+                "category": "fault_injection",
+                "simulated": True,
+            },
+        )
+
+    return (
+        jsonify(
+            {
+                "error": "simulated_application_error",
+                "level": severity,
+                "simulated": True,
+                "status_code": raw_status,
+                "message": message,
+                "application_healthy": True,
+                "request_id": getattr(g, "request_id", None),
+                "timestamp": utc_now_iso(),
+            }
+        ),
+        raw_status,
+    )
+
+
+@api_bp.post("/test/cpu-load")
+def simulate_cpu_load():
+    """Execute a strictly bounded CPU workload to validate monitoring alarms."""
+    auth_error = _authorize_test_request()
+    if auth_error is not None:
+        return auth_error
+
+    payload, parse_error = _require_json_object()
+    if parse_error is not None:
+        return parse_error
+
+    max_seconds = current_app.config["MAX_CPU_TEST_SECONDS"]
+    params, validation_error = validate_cpu_load_params(payload, max_seconds)
+    if validation_error or params is None:
+        return jsonify({"error": "validation_error", "message": validation_error}), 400
+
+    duration_seconds, intensity = params
+    monitor = current_app.extensions["monitoring"]
+    logger = current_app.extensions["nexacore_logger"]
+
+    logger.warning(
+        f"Starting bounded CPU load test ({duration_seconds}s at {int(intensity * 100)}% target duty cycle)",
+        extra={
+            "event": "cpu_load_test_started",
+            "source_module": "routes.api.diagnostics",
+            "request_id": getattr(g, "request_id", None),
+            "category": "load_simulation",
+            "simulated": True,
+            "metadata": {
+                "duration_seconds": duration_seconds,
+                "intensity": intensity,
+            },
+        },
+    )
+
+    try:
+        result = monitor.run_bounded_cpu_load(duration_seconds=duration_seconds, intensity=intensity)
+    except RuntimeError:
+        logger.warning(
+            "Rejected concurrent CPU load test request because one is already executing",
+            extra={
+                "event": "cpu_load_test_conflict",
+                "source_module": "routes.api.diagnostics",
+                "status_code": 409,
+                "request_id": getattr(g, "request_id", None),
+                "simulated": True,
+            },
+        )
+        return (
+            jsonify(
+                {
+                    "error": "conflict",
+                    "message": "A bounded CPU load test is already running. Wait for it to finish.",
+                    "request_id": getattr(g, "request_id", None),
+                }
+            ),
+            409,
+        )
+
+    logger.info(
+        f"Completed bounded CPU load test in {result['actual_elapsed_ms']}ms",
+        extra={
+            "event": "cpu_load_test_completed",
+            "source_module": "routes.api.diagnostics",
+            "status_code": 200,
+            "response_time_ms": result["actual_elapsed_ms"],
+            "request_id": getattr(g, "request_id", None),
+            "category": "load_simulation",
+            "simulated": True,
+            "metadata": {
+                "iterations": result["iterations"],
+                "requested_duration_seconds": duration_seconds,
+            },
+        },
+    )
+
+    return (
+        jsonify(
+            {
+                "status": "cpu_test_completed",
+                "simulated": True,
+                "limits": {
+                    "max_duration_seconds": max_seconds,
+                    "min_intensity": 0.1,
+                    "max_intensity": 0.9,
+                },
+                "result": result,
+                "request_id": getattr(g, "request_id", None),
+                "timestamp": utc_now_iso(),
+            }
+        ),
+        200,
+    )

@@ -1,0 +1,131 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="nc-page-header">
+  <div>
+    <h1 class="nc-page-title">System Logs</h1>
+    <p class="nc-page-subtitle">Sanitized structured JSON events emitted by Python logging for CloudWatch ingestion.</p>
+  </div>
+  <div class="nc-page-actions">
+    <button id="logAutoToggleBtn" class="nc-btn" type="button" data-auto="true">
+      <i data-lucide="pause"></i>
+      <span>Auto-Refresh: ON</span>
+    </button>
+    <button id="logRefreshBtn" class="nc-btn" type="button">
+      <i data-lucide="refresh-cw"></i>
+      <span>Refresh</span>
+    </button>
+    <button id="logExportBtn" class="nc-btn" type="button">
+      <i data-lucide="download"></i>
+      <span>Export JSON</span>
+    </button>
+  </div>
+</div>
+
+<!-- Severity Summary Counters -->
+<div class="row g-3 mb-4">
+  <div class="col-6 col-md-3">
+    <div class="nc-card p-3 cursor-pointer" data-quick-level="INFO" style="cursor:pointer;">
+      <div class="d-flex justify-content-between align-items-center">
+        <span class="nc-badge nc-badge-info">INFO</span>
+        <span class="mono h4 mb-0 text-light" id="logCountInfo">0</span>
+      </div>
+    </div>
+  </div>
+  <div class="col-6 col-md-3">
+    <div class="nc-card p-3" data-quick-level="WARNING" style="cursor:pointer;">
+      <div class="d-flex justify-content-between align-items-center">
+        <span class="nc-badge nc-badge-warning">WARNING</span>
+        <span class="mono h4 mb-0 text-warning" id="logCountWarning">0</span>
+      </div>
+    </div>
+  </div>
+  <div class="col-6 col-md-3">
+    <div class="nc-card p-3" data-quick-level="ERROR" style="cursor:pointer;">
+      <div class="d-flex justify-content-between align-items-center">
+        <span class="nc-badge nc-badge-error">ERROR</span>
+        <span class="mono h4 mb-0 text-danger" id="logCountError">0</span>
+      </div>
+    </div>
+  </div>
+  <div class="col-6 col-md-3">
+    <div class="nc-card p-3" data-quick-level="CRITICAL" style="cursor:pointer;">
+      <div class="d-flex justify-content-between align-items-center">
+        <span class="nc-badge nc-badge-critical">CRITICAL</span>
+        <span class="mono h4 mb-0" style="color:#fecaca;" id="logCountCritical">0</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Filters -->
+<div class="nc-card mb-4">
+  <div class="nc-card-body">
+    <div class="row g-3 align-items-end">
+      <div class="col-12 col-md-5">
+        <label for="logSearchInput" class="form-label small text-secondary mb-1">Search Message, Event Type, Path or Request ID</label>
+        <input id="logSearchInput" type="text" class="nc-control w-100" placeholder="e.g. controlled_error, health_check, startup..." />
+      </div>
+      <div class="col-6 col-md-3">
+        <label for="logLevelSelect" class="form-label small text-secondary mb-1">Severity Level</label>
+        <select id="logLevelSelect" class="nc-select w-100">
+          <option value="ALL">All Levels</option>
+          <option value="INFO">INFO</option>
+          <option value="WARNING">WARNING</option>
+          <option value="ERROR">ERROR</option>
+          <option value="CRITICAL">CRITICAL</option>
+        </select>
+      </div>
+      <div class="col-6 col-md-2">
+        <label for="logModuleSelect" class="form-label small text-secondary mb-1">Source Module</label>
+        <select id="logModuleSelect" class="nc-select w-100">
+          <option value="all">All Modules</option>
+        </select>
+      </div>
+      <div class="col-12 col-md-2 d-grid">
+        <button id="logResetBtn" type="button" class="nc-btn">
+          <i data-lucide="rotate-ccw"></i> Clear
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Security note -->
+<div class="nc-notice info mb-4">
+  <i data-lucide="shield"></i>
+  <div>
+    <strong>Redaction Active:</strong> Sensitive fields (tokens, secrets, passwords, authorization headers) and internal stack traces are automatically scrubbed before entering the log buffer or leaving the server.
+  </div>
+</div>
+
+<!-- Events Table -->
+<div class="nc-card">
+  <div class="nc-card-header">
+    <div>
+      <h2 class="nc-card-title"><i data-lucide="terminal-square"></i> Structured Event Stream</h2>
+      <p class="nc-card-subtitle">Click any event to inspect the full CloudWatch-formatted JSON payload. Showing <strong class="text-light" id="logShownCount">0</strong> events.</p>
+    </div>
+    <span class="nc-badge nc-badge-live">JSON · LIVE</span>
+  </div>
+  <div class="nc-table-wrap">
+    <table class="nc-table">
+      <thead>
+        <tr>
+          <th>Timestamp (UTC)</th>
+          <th>Level</th>
+          <th>Event Type</th>
+          <th>Message</th>
+          <th>Source Module</th>
+        </tr>
+      </thead>
+      <tbody id="logTableBody">
+        <tr><td colspan="5" class="text-center py-5 text-secondary"><span class="nc-spinner me-2"></span>Loading structured events...</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/logs.js') }}"></script>
+{% endblock %}
